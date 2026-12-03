@@ -1,1 +1,79 @@
-
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>CINESCAPE Character Test</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#101820;color:#fff;font:16px system-ui}
+#view{position:fixed;inset:0}
+#panel{position:fixed;left:12px;right:12px;bottom:12px;padding:14px;border:1px solid #ffffff35;border-radius:16px;background:#101820ed}
+h1{font-size:17px;margin:0 0 6px}p{font-size:13px;color:#cbd5df;margin:0 0 12px}
+.buttons{display:flex;gap:8px;flex-wrap:wrap}button{border:0;border-radius:10px;padding:11px 14px;background:#e6b85c;color:#171717;font-weight:700}
+#status{font-size:12px;line-height:1.45;color:#d5e1ea;margin-top:10px;white-space:pre-wrap;overflow-wrap:anywhere}
+</style>
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}
+</script>
+</head>
+<body>
+<div id="view"></div>
+<div id="panel">
+<h1>CINESCAPE · Character 01</h1>
+<p>Rigged character loading test. This is a technical prototype, not the final Chapora scene.</p>
+<div class="buttons">
+<button id="stand">Stand</button><button id="walk">Walk</button><button id="run">Run</button><button id="turn">Turn to visitor</button>
+</div>
+<div id="status">Starting…</div>
+</div>
+<script type="module">
+const statusEl=document.querySelector('#status');
+function status(s){statusEl.textContent=s;}
+let THREE, mixer, actions={}, active, root, renderer, camera;
+try {
+ status('Loading Three.js…');
+ THREE=await import('three');
+ const {GLTFLoader}=await import('https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/GLTFLoader.js');
+ status('Preparing 3D viewer…');
+ const scene=new THREE.Scene(); scene.background=new THREE.Color(0x9db7c2);
+ camera=new THREE.PerspectiveCamera(35,innerWidth/innerHeight,.1,100);
+ camera.position.set(0,1.8,5.5); camera.lookAt(0,1,0);
+ renderer=new THREE.WebGLRenderer({antialias:true});
+ renderer.setPixelRatio(Math.min(devicePixelRatio,1.5)); renderer.setSize(innerWidth,innerHeight);
+ renderer.outputColorSpace=THREE.SRGBColorSpace; renderer.toneMapping=THREE.ACESFilmicToneMapping;
+ document.querySelector('#view').appendChild(renderer.domElement);
+ scene.add(new THREE.HemisphereLight(0xffffff,0x52616a,2));
+ const light=new THREE.DirectionalLight(0xffe2bd,2.5); light.position.set(-3,7,5); scene.add(light);
+ const floor=new THREE.Mesh(new THREE.PlaneGeometry(30,30),new THREE.MeshStandardMaterial({color:0x999386,roughness:1}));
+ floor.rotation.x=-Math.PI/2; floor.position.y=0; scene.add(floor);
+ status('Downloading character.glb…');
+ const gltf=await new GLTFLoader().loadAsync('./character.glb', e=>{
+   if(e.total) status('Downloading character.glb… '+Math.round(e.loaded/e.total*100)+'%');
+ });
+ root=gltf.scene; scene.add(root);
+ const box=new THREE.Box3().setFromObject(root), size=box.getSize(new THREE.Vector3()), center=box.getCenter(new THREE.Vector3());
+ root.position.set(-center.x,-box.min.y,-center.z);
+ root.scale.setScalar(2.1/Math.max(size.x,size.y,size.z));
+ root.rotation.y=Math.PI;
+ mixer=new THREE.AnimationMixer(root);
+ gltf.animations.forEach(clip=>actions[clip.name.toLowerCase()]=mixer.clipAction(clip));
+ status('Model loaded successfully.\nAnimation clips: '+(gltf.animations.map(a=>a.name).join(', ')||'none')+'.');
+ function play(name){
+   if(!actions[name]){status('Model loaded, but no "'+name+'" animation clip exists.');return;}
+   if(active)active.fadeOut(.2); active=actions[name]; active.reset().fadeIn(.2).play();
+   status('Playing '+name+'.');
+ }
+ document.querySelector('#stand').onclick=()=>{if(active)active.fadeOut(.2);active=null;status('Static standing pose. No idle clip is included in this model.')};
+ document.querySelector('#walk').onclick=()=>play('walk');
+ document.querySelector('#run').onclick=()=>play('run');
+ document.querySelector('#turn').onclick=()=>{root.rotation.y=0;status('Facing visitor. This is a simple rotation, not a natural body-turn animation.')};
+ const clock=new THREE.Clock();
+ function frame(){requestAnimationFrame(frame);if(mixer)mixer.update(Math.min(clock.getDelta(),.05));renderer.render(scene,camera);}
+ frame();
+ addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
+} catch(err) {
+ status('LOAD FAILED\n'+(err?.message||String(err))+'\nCheck the network connection and reload. If this persists, send a screenshot.');
+ console.error(err);
+}
+</script>
+</body></html>
